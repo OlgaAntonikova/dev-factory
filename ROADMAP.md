@@ -95,3 +95,128 @@ review of the same diff, before the grid and after. Adding machinery on faith is
 mistake as shipping a guard nobody has watched fail.
 
 If the measurement does not show a saving, the grid does not ship.
+
+---
+
+## v1.2 - a second line that a session cannot skip
+
+Every rule the plugin enforces today is enforced inside a Claude Code session - by its hooks, or
+by tools the session runs. A push from a plain terminal, another agent, or a session without the
+plugin installed passes none of it, and the review stamp is a local file that `review_gate.py`
+itself says it cannot attribute.
+
+v1.2 adds a second line on the server: CI checks and a review status posted under an identity
+of its own. It does not replace the first. Who is bound by a server status depends on where the
+merge happens:
+
+- **A merge made in a session** - by hand or through `tools/ship.py` - is already bound on every
+  plan. Before any `gh pr merge` the guard reads the pull request's checks and commit statuses
+  and refuses while any of them is red or pending, or when there is none at all (`RULE-GIT`;
+  `CONTRACT.md`, "Why the merge is checked by the guard and not left to branch protection").
+  A server status added by v1.2 is therefore enforced in a session the moment it reports. What
+  the guard does not know is which statuses must *exist*: a status that was never posted is not
+  red, so a missing one is not refused until the guard is told its name.
+- **A merge made outside a session** - a plain terminal, the web interface, another agent - is
+  bound only by branch protection, which is not available on every plan for private
+  repositories. There the status is binding where protection exists (a public repository, or a
+  private one on a plan that offers it) and advisory everywhere else: visible on the pull
+  request, blocking nothing.
+
+The setup instructions say which case a repository is in rather than letting a visible status
+be mistaken for an enforced one.
+
+Each step is at least one work branch, reviewed and shipped like any other change, and bumps
+the version. The slash commands that came before it are v1.0 step 7. v1.2 does not wait for
+v1.1: the project grid ships only on a measured saving, and no step below depends on it.
+
+| # | Piece | State |
+|---|---|---|
+| 1 | Server-side review gate | planned |
+| 2 | The checks in CI | planned |
+| 3 | Task briefs and GitHub issues | planned |
+| 4 | Several writer agents with disjoint scopes | planned |
+| 5 | Session resume | planned |
+| 6 | Plugin version 1.0.0, and listings | planned |
+
+### 1. Server-side review gate
+
+The reviewer gets an identity of its own: a GitHub App. Each review round is one pull request
+comment headed `## Review round N`, carrying the reviewed head SHA and the verdict on two
+machine-read lines. A workflow turns the latest such comment into a `review-gate` commit status,
+accepted only from that App's `app_id`. A comment from any other account, or for another head,
+counts as no review.
+
+**What the App proves, and what it does not.** It proves that the comment was posted by whoever
+holds the App's private key, and that it names the head commit being merged. It does not prove
+which role wrote it. If the key, or a token minted from it, is readable by the implementing
+session, the implementer can post as the App as easily as the reviewer - the same limit
+`review_gate.py` states about its local stamp. Keeping the key outside the repository is not
+enough; it has to be outside the implementer's reach. The step decides where it lives - for
+example, as a secret of a workflow on the server that runs the review itself - and records
+what that placement does and does not prove. Until then the status attests to the key, not to
+the reviewer.
+
+The two gates guard different points. `review_gate.py` gates the *commit*: no commit without a
+verdict stamped against the staged diff. The `review-gate` status gates the *merge*. The step
+also teaches the guard to require that status by name in repositories that declare it, so that
+a pull request with no review at all is refused in a session rather than passing as "no red
+checks". Where branch protection exists, `dev` requires `review-gate` for merges made outside a
+session too; where it does not, those merges are not gated by it. Installing the App and
+switching protection on are the owner's (`RULE-GIT`): the plugin ships the workflow, the comment
+format, and the ready-to-run setup commands, and says plainly which case applies.
+
+Open: minting an App token needs an RS256 signature, which the Python standard library cannot
+produce. Either way the README's "Requirements", which today list only `python3`, gain an
+entry. `openssl` is the smaller one: it ships with Git for Windows, though only on `PATH` when
+Git's Unix tools are, and with most Linux and macOS systems. A Python package is the fallback
+only if `openssl` proves unworkable. The choice and its reason are recorded in this file when
+the step starts.
+
+### 2. The checks in CI
+
+A reusable workflow, run on every pull request into `dev`:
+
+- **Existing code, reused:** the project's declared `build` and full `test` - what `spec-doctor`
+  runs, and deliberately more than `stop_gate.py`, which runs `fastTest` instead of `test` when
+  a project declares one - and `spec-doctor` itself. Its English-only check covers the required
+  documents only; everywhere else `RULE-ENGLISH-ONLY` stays the reviewer's (`CONTRACT.md` lists
+  it as "doctor + skill"), and the workflow does not claim more.
+- **New checks:** the path scope chosen by branch prefix (needed by step 4), a secret scan, and
+  the dependency rule seen from the diff - a changed declared dependency file must be named in
+  the pull request. `guard_bash.py` judges commands, and CI has no commands to judge, so this is
+  new code rather than the hook rerun.
+
+Each new check is written once, as a module that a hook and the workflow both import, so a rule
+is never transcribed into a second definition.
+
+### 3. Task briefs and GitHub issues
+
+A task entry inside a `PHASE-n` block is a self-contained brief for an agent that starts cold:
+`T-n`, agent, depends on, branch, read first, goal, acceptance (observable outcomes, not
+instructions). `T-n` is a new identifier family: `CONTRACT.md` and `spec-doctor` gain it in this
+step. `/dev-factory:phase` opens one issue per task; the task's pull request closes it. Five
+review rounds is the limit on one brief: a review that does not converge means the brief is
+wrong, so the task is re-specified under a new id.
+
+### 4. Several writer agents with disjoint scopes
+
+The project declares in `.dev-factory.json` which branch prefix maps to which paths, so the
+plugin stays stack-independent. Each writer commits as itself and never merges; the orchestrator
+dispatches and merges and never does the work inline - work done inline is bounded by nobody and
+attributable to nobody. The scope is checked twice: by a hook in the session, and by the CI
+check from step 2, binding where branch protection exists.
+
+Order: 1 and 2 come before 4, because a scope with no check outside the session is as easy to
+bypass as the hooks are today.
+
+### 5. Session resume
+
+A second `SessionStart` hook, beside `cache_parity.py`, which stays a single-purpose tripwire.
+It reports where the work stands: the open phase, its open tasks and issues, the current branch,
+the last review verdict.
+
+### 6. Plugin version 1.0.0, and listings
+
+The whole of v1.2 is exercised on one real project and what it breaks is fixed; the version that
+survives that is 1.0.0. Then the skills are offered as standalone listings in skill
+marketplaces.
