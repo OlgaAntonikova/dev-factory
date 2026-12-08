@@ -16,6 +16,27 @@ The unit of work is a **phase** (from the spec). The unit of iteration is a **ta
 
 ## Per-task cycle
 
+### 0. Rules — read the code rules the task touches, before anything else
+
+The plugin's catalogue of code rules (`${CLAUDE_PLUGIN_ROOT}/rules/`) is what the reviewer will
+hold the code to. Read the relevant part of it before writing a test, not after a `BLOCK`.
+
+1. Name the categories the task touches. It touches `SEC` if it handles input from outside the
+   process, decides who may do what, authenticates, stores or sends secrets or personal data,
+   builds a query or a command, touches files by a given name, calls out to a URL, or adds a
+   dependency. It touches `REL` if it calls across a process boundary, catches errors, holds a
+   resource, retries, writes more than once per operation, shares state, or loops over data
+   that grows. It touches `OPS` if it logs or fails - which is almost always.
+2. Print those categories and read every rule whose `Applies` line holds for the task:
+   `python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --category SEC REL OPS` (or
+   `--list` first, then `--id` for the ones that apply).
+3. Each applicable rule shapes the tests in step 1 (see "Security has tests of its own" below)
+   and the code in step 2. A rule you decide does not apply when its `Applies` line suggests it
+   might is a decision: one line in `DECISIONS.md` with the rule's id and why.
+
+The rules are cited by identifier - in a test name, a code comment, a decision - and never
+paraphrased into the spec or the code: a paraphrase does not change when the rule does.
+
 ### 1. Red — derive tests from the spec, before implementation
 
 - **Spec matrices become `[Theory]`/parameterized tests, row by row.** If the spec contains a table of input → expected verdict, every row is a test case with inline data. Add the standard edge rows the spec authors always forget: empty input, whitespace-only, oversized input, mixed encodings/scripts.
@@ -26,7 +47,8 @@ The unit of work is a **phase** (from the spec). The unit of iteration is a **ta
 ### 2. Green — implement the minimum that passes
 
 - Respect the spec's architectural bans (no forbidden packages — including transitively; no banned patterns). If tempted to add a dependency, re-read the contract first.
-- **Log as you write, not afterwards** (`RULE-LOGGING`). Every new failure path logs where it is caught, at `ERROR`, with the operation and its context; a catch that neither logs nor re-raises is never written. Every external call (database, HTTP, bot API, file) logs its failure with enough context to reproduce it, and never its credentials. The logger and its redaction exist from Phase 0 - a feature is never built on an application that cannot yet report its own failures.
+- **Log as you write, not afterwards** (`RULE-LOGGING`; the `OPS-LOG-*` rules). The logger and its redaction exist from Phase 0 - a feature is never built on an application that cannot yet report its own failures.
+- **Write to the rules read in step 0.** A violation of a `Critical` or `High` rule is a `BLOCK` at review; finding it yourself now is cheaper than finding it there.
 - Any decision the spec does not cover: make it, record it in `DECISIONS.md`, move on. Any *domain fact* the spec does not state: do not invent it — mark `TODO(expert)` and add to `NEEDS_REVIEW.md`.
 
 ### 3. Verify — the test taxonomy
@@ -45,8 +67,22 @@ Choose by layer; a class typically needs one or two of these, not all:
 **Logging has tests of its own, whatever the stack** (`RULE-LOGGING`):
 
 - **Redaction** — feed the logger a record carrying each secret on the spec's redaction list, and assert none of them comes out. This is a negative test in the `RULE-NEGATIVE-TEST` sense, and it is mutation-proven like any guard: disable the filter and watch the test fail.
-- **Failure paths** — for each kind of handled failure (invalid input, external call down, unhandled exception reaching the top-level handler), one test triggers it and asserts an `ERROR` record with the operation name and the stack trace. A failure path whose log line nobody has seen is not known to log.
+- **Failure paths** — for each kind of handled failure (invalid input, external call down, unhandled exception reaching the top-level handler), one test triggers it and asserts the record `OPS-LOG-2` requires: `ERROR` with the operation name and the stack trace, or `WARNING` where the code recovered from an expected condition (a retry that succeeded, a fallback that served the request). A failure path whose log line nobody has seen is not known to log.
 - **Startup** — one test asserts the startup record carries the version and the effective configuration, and contains no secret.
+
+**Security has tests of its own, wherever the rule applies.** Each is a negative test in the
+`RULE-NEGATIVE-TEST` sense - it proves the code refuses - and is named for the rule it guards:
+
+- **`SEC-AUTHZ-1`** — for every operation on a resource identified by the caller: a second user
+  asks for the first user's resource and is refused, for reading as well as writing.
+- **`SEC-AUTHZ-2`** — a new entry point called without credentials is refused.
+- **`SEC-AUTHN-2`** — a token that is expired, unsigned, signed with another key, or issued for
+  another audience is refused, each as its own case.
+- **`SEC-INJ-1`, `SEC-INJ-2`** — a value carrying the target's metacharacters (a quote for SQL, a
+  `;` for a shell, `<script>` for HTML) is stored or rendered as data and changes nothing else.
+- **`SEC-PATH-1`** — a name containing `..` or an absolute path is refused.
+- **`SEC-INPUT-1`** — the boundary rows the spec authors forget: empty, oversized, negative,
+  wrong type.
 
 **The spec's testing boundary overrides this table.** If the spec excludes a layer from automated testing ("UI is not auto-tested"), do not invent tests for it, and skip rows whose subject does not exist in the project (no database → no persistence row). Concentrate effort where the spec names the hard classes.
 
@@ -81,4 +117,6 @@ Steps 4 to 6 are one command once the reviewed commit is made: `python3 ${CLAUDE
 - A benchmark that prints numbers but gates nothing.
 - A `catch`/`except` that neither logs nor re-raises, or a failure that is only visible to the user.
 - A `print` or `console.log` where the logger belongs.
+- A handler that loads a resource by a caller-supplied id, with no test that another user is refused.
+- Code written before its task's categories were named and their rules read.
 - `DECISIONS.md` empty after a phase that involved any ambiguity.

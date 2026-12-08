@@ -12,7 +12,7 @@
 | 6 | `mutate.py` and `ship.py` | done — the plugin's own guards mutation-proven with `mutate.py` |
 | 7 | Slash commands - `init`, `spec`, `phase`, `review`, `ship`, `gate`, `doctor` | done - every plugin path (`${CLAUDE_PLUGIN_ROOT}/...`), agent, skill, command and script flag they name is checked by `tests/test_commands.py`; cited section names are not |
 
-215 tests in total. Step 4 was not optional, and it earned its cost: the review of that
+215 tests at the close of v1.0. Step 4 was not optional, and it earned its cost: the review of that
 migration found five defects, three of which are recorded below because they change what the
 plugin should do.
 
@@ -95,6 +95,57 @@ review of the same diff, before the grid and after. Adding machinery on faith is
 mistake as shipping a guard nobody has watched fail.
 
 If the measurement does not show a saving, the grid does not ship.
+
+---
+
+## Code audit - the rules before the code, the checks after it
+
+Everything above governs *how* a project is built: branches, reviews, gates. None of it says
+what the code itself must not do - build a query by concatenation, trust a token it has not
+verified, call a service with no timeout. The reviewer caught such things when it happened to
+look. This milestone gives the code a rule catalogue of its own, read by the writer before the
+code exists and by the reviewer and an audit after.
+
+It was first planned as a separate plugin. It is built here instead: a separate auditor would
+have duplicated the reviewer, the verifier, the declared build and test commands, the gates and
+`mutate.py`, and added a versioned contract between two plugins to keep in step. The price is
+that the audit must also run on a repository with no contract at all - old or foreign code -
+read-only and with no build unless asked.
+
+| # | Piece | State |
+|---|---|---|
+| 1 | The rule catalogue, read before code is written | done - `rules/` (`SEC`, `REL`, `OPS`), `tools/rules_catalog.py`, step 0 of `build-loop`, the threat model in `spec-writing`, item 7b of `review-checklist` |
+| 2 | Mechanical checks | planned - a `checks` section in `.dev-factory.json` (lint, format, typecheck, coverage, vulnerable dependencies, secrets, static analysis), stack profiles as templates for `init`, `tools/run_checks.py`, the findings schema |
+| 3 | The audit command and its first agent | planned - `/dev-factory:audit` (`--diff`, `--full`, `--category`, `--no-build`), a `security` agent, the verifier re-checking findings, a report, a first golden set of planted defects |
+| 4 | Gates | planned - a core rule that every pull request passes the audit of its diff; `ship.py` and `/dev-factory:gate` check the findings against the head commit |
+| 5 | The other categories | planned - `reliability`, `tests`, `ops` agents; `DES` rules; the full golden set |
+
+Steps 1 and 2 come before v1.2: its CI step reuses the checks of step 2 rather than writing a
+second secret scan.
+
+**Decisions taken with the plan:**
+
+- **Identifiers** are `<CATEGORY>-<TOPIC>-<n>` (`SEC-INJ-1`). Standards go in the rule's `Source`,
+  because one rule maps to several CWEs and some rules map to none.
+- **Severity is fixed by the rule.** A finding may be downgraded with a reason, never upgraded;
+  a category's verdict follows from the severities by rule, not by judgement.
+- **Targets, provisional until measured** on the golden set in step 3: recall of at least 90%
+  for `SEC` and 70% for the other categories, false positives at most 15%, and every defect
+  planted for a tool caught by that tool. A target is relaxed only with the measurement that
+  justifies it recorded beside it.
+- **An unchecked category is not a pass.** Where a security check could not run - a missing
+  scanner, no network, an unconfirmed `High` finding - shipping stops until the owner accepts
+  the risk for that commit. An unchecked category of another kind does not stop shipping, but is
+  listed in the pull request.
+- **A recovered failure is a `WARNING`.** `RULE-LOGGING` used to require `ERROR` for every
+  caught failure. `OPS-LOG-2` now allows `WARNING` for an expected condition the code recovered
+  from - a timeout answered from a cache, a retry that succeeded - because an `ERROR` is meant to
+  reach a human, and paging someone for every survived timeout teaches them to ignore pages.
+  An unrecovered failure is still an `ERROR`, and bare output instead of the logger
+  (`OPS-LOG-1`) is still a `BLOCK`, as it was under the old wording.
+- **Design is the reviewer's on a diff.** `DES` rules are checked by the reviewer on every pull
+  request; a separate `design` agent runs only on a full audit, where no reviewer runs or the
+  diff is too large for one review.
 
 ---
 

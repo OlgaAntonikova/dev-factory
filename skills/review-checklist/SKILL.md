@@ -9,7 +9,7 @@ Stance: **do not trust the author's summary.** Review the diff against the spec,
 
 Applicability rule: skip items whose subject does not exist in the project (no database → skip the query-plan item). Never invent findings to satisfy a checklist row — an inapplicable item is silently skipped, not reported.
 
-## Level 1 — Contract violations (any hit = BLOCK)
+## Level 1 — Contract violations (any hit = BLOCK; in 7b, a `Medium` or `Low` rule is a `nit:`)
 
 1. **Forbidden dependencies** — none of the banned packages present, *including transitively* (check the lock/props files, not just direct references). Versions match the central version file; no version drifted. Explicit references to packages that also arrive transitively pin **exactly** the transitive version — no forced major bump over a transitive dependency.
 2. **Architectural bans respected** — no banned patterns (e.g. generic repository, ORM where forbidden, a mutation bypassing a spec-mandated single pathway such as a command stack or an append-only log). If the spec has an ADR for it, the diff conforms to the ADR.
@@ -18,7 +18,8 @@ Applicability rule: skip items whose subject does not exist in the project (no d
 5. **Reserved actions untouched** — nothing in the change touches `main`/`master` or lands on `dev` other than through this pull request; no machine-level install (system program, SDK, global tool) was performed instead of being put on the owner's checklist; any added dependency is pinned exactly in the declared file and named in the pull request body. Anything else the project protocol reserves to the owner (deploys, releases, settings) was handed over as ready-to-run commands.
 6. **Build hygiene intact** — warnings-as-errors and nullable settings untouched; no suppressions added without an ADR-grade justification in the diff.
 7. **English only (`RULE-ENGLISH-ONLY`)** — no non-English text introduced anywhere in the diff: docs, code comments, docstrings, commit messages, config comments, test names. The sole exception is user-facing localized content shipped as data (l10n resource files, seeded content). `spec-doctor` scans only the required documents, so the reviewer is the enforcement for everything else.
-7a. **Logging (`RULE-LOGGING`)** — `spec-doctor` only checks that the rule is declared; the code is yours to check. BLOCK on any of: a `catch`/`except` that neither logs nor re-raises; a new failure path (handler, external call, background job) with no `ERROR` record carrying the operation, its context and the stack trace; `print`/`console.log` used as logging; a secret, token, key, password, signed payload or personal data passed into a log call or able to reach one (check the redaction list in the spec against what the diff logs); a new secret field added without being added to the redaction list; the top-level handler or the redaction test weakened or removed.
+7a. **Logging (`RULE-LOGGING`)** — `spec-doctor` only checks that the rule is declared. The code is checked in 7b against the `OPS-LOG-*` rules like any other category, with their own severities; almost every diff touches `OPS`. What 7b cannot see without the spec is checked here: the spec's redaction list against what the diff logs (a secret it does not list is a violation of `OPS-LOG-3`), and a top-level handler or redaction test weakened or removed anywhere in the repository (`OPS-LOG-4`, `OPS-LOG-3`), whether or not the diff's own code logs.
+7b. **Code rules** — name the categories the diff touches, by the same test as step 0 of the `build-loop` skill, print their rules (`python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --category SEC REL OPS`, naming the categories the diff touches), and check the diff against every rule whose `Applies` line holds. Severity is the rule's, not yours: a violation of a `Critical` or `High` rule is a BLOCK, one of a `Medium` or `Low` rule a `nit:`, each citing the rule's id. Downgrade only with a stated reason (the path is unreachable, the data is not sensitive here); never upgrade. A rule the writer recorded in `DECISIONS.md` as not applying is checked against the recorded reason, not skipped. Never restate a rule in a finding - cite it.
 
 ## Level 2 — Spec conformance
 
@@ -30,8 +31,10 @@ Applicability rule: skip items whose subject does not exist in the project (no d
 ## Level 3 — Data and correctness properties
 
 12. **Non-trivial queries carry their plan** (projects with a database) — `EXPLAIN (ANALYZE, BUFFERS)` output in a comment above the query; the plan actually uses the intended index.
-13. **Idempotency** where the spec requires it (client-generated IDs, retried imports): replaying the same operation is a no-op, and a test shows it.
-14. **Transactionality** — multi-step imports/migrations are atomic; a mid-failure leaves no partial state.
+13. **Idempotency** (`REL-IDEM-1`) where the spec requires it, and a test that replays the operation shows it.
+14. **Transactionality** (`REL-TXN-1`), with a test that fails midway and finds no partial state.
+
+Items 13 and 14 apply where the spec requires the property; a miss there is a deviation from the spec and a BLOCK under item 8, whatever the rule's own severity. Elsewhere 7b decides.
 15. **Determinism of tooling** — pinned versions, sorted output; re-running produces identical bytes.
 16. **Unit and coordinate discipline** — the internal model uses the spec's canonical units (mm, cents, seconds); conversion to display/output units happens in exactly one designated place; no magic constants scattered through the code.
 

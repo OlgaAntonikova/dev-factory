@@ -152,5 +152,67 @@ class CommandFiles(unittest.TestCase):
                 self.assertTrue(line.isascii(), f"{name}:{number} is not ASCII")
 
 
+def instruction_files():
+    """Skills and agents: instruction files that, like commands, send the agent to run plugin
+    scripts - from inside the project's repository, where only a full plugin path resolves."""
+    found = []
+    for base, _, names in os.walk(os.path.join(REPO, "skills")):
+        found.extend(os.path.join(base, n) for n in names if n == "SKILL.md")
+    agents = os.path.join(REPO, "agents")
+    found.extend(os.path.join(agents, n) for n in os.listdir(agents) if n.endswith(".md"))
+    return sorted(found)
+
+
+def plugin_scripts():
+    return sorted(
+        name for folder in ("tools", "hooks")
+        for name in os.listdir(os.path.join(REPO, folder)) if name.endswith(".py")
+    )
+
+
+class SkillAndAgentFiles(unittest.TestCase):
+
+    def test_there_are_instruction_files(self):
+        self.assertTrue(instruction_files())
+
+    def test_every_plugin_path_exists_and_every_flag_is_accepted(self):
+        seen = 0
+        for path in instruction_files():
+            rel_name = os.path.relpath(path, REPO)
+            with open(path, encoding="utf-8") as handle:
+                for line in handle:
+                    for rel in PLUGIN_PATH.findall(line):
+                        seen += 1
+                        rel = rel.rstrip("/.")
+                        self.assertTrue(os.path.exists(os.path.join(REPO, rel)),
+                                        f"{rel_name} names ${{CLAUDE_PLUGIN_ROOT}}/{rel}, "
+                                        f"which does not exist")
+                        if rel.endswith(".py"):
+                            for flag in FLAG.findall(line.split(rel, 1)[1]):
+                                self.assertTrue(accepts(rel, flag),
+                                                f"{rel_name} passes {flag} to {rel}, "
+                                                f"which does not accept it")
+        self.assertTrue(seen, "the pattern matched no plugin path in any skill or agent")
+
+    def test_a_plugin_script_is_never_named_without_its_plugin_path(self):
+        # A bare `rules_catalog.py --category ...` resolves to nothing in a project's
+        # repository, so the agent told to run it reads nothing. Shipped once in
+        # review-checklist; this is what fails instead.
+        scripts = plugin_scripts()
+        self.assertIn("rules_catalog.py", scripts)
+        for path in instruction_files():
+            rel_name = os.path.relpath(path, REPO)
+            with open(path, encoding="utf-8") as handle:
+                for number, line in enumerate(handle, 1):
+                    for script in scripts:
+                        for match in re.finditer(r"(?<![\w.])" + re.escape(script), line):
+                            before = line[:match.start()]
+                            self.assertTrue(
+                                re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/(?:tools|hooks)/$", before),
+                                f"{rel_name}:{number} names {script} without "
+                                f"${{CLAUDE_PLUGIN_ROOT}}/",
+                            )
+
+
 if __name__ == "__main__":
     unittest.main()
