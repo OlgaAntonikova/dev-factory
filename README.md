@@ -15,7 +15,7 @@ A new application is then: a new repository, this plugin installed, and a spec.
 
 ## Status
 
-**0.4.0.** Extracted from a real project that ran nine phases under this process, and used on
+**0.5.0.** Extracted from a real project that ran nine phases under this process, and used on
 the projects since. What exists:
 
 | Piece | State |
@@ -27,12 +27,14 @@ the projects since. What exists:
 | `tools/spec_doctor.py` — checks a repository against the contract | **written** |
 | `tools/mutate.py` — mutation proof of one guard, file always restored | **written** |
 | `tools/ship.py` — push, pull request, CI, merge, each command judged by the guard | **written** |
+| `rules/` — the code rules, the same in every project | **started** — `SEC`, `REL`, `OPS`; read before code is written and at review (see `rules/README.md`) |
+| `tools/rules_catalog.py` — prints and validates the code rules | **written** |
 | `skills/` | **moved in** — `spec-writing`, `build-loop`, `review-checklist` |
 | `agents/` | **moved in** — `reviewer` (opus), `scout` (haiku), `verifier` (opus) |
 | `commands/` | **written** — `init`, `spec`, `phase`, `review`, `ship`, `gate`, `doctor` |
 | Migration of the first project onto the contract | **done** — `spec-doctor` green, reviewed to APPROVE |
 
-215 tests. The guards of the hooks have each been mutated and watched to fail, and so have those of the two newest tools, using `tools/mutate.py` on itself. See `ROADMAP.md`.
+262 tests. The guards of the hooks have each been mutated and watched to fail, and so have those of `mutate.py`, `ship.py` and `rules_catalog.py`, using `tools/mutate.py` on itself. See `ROADMAP.md`.
 
 ## Installing
 
@@ -85,6 +87,15 @@ reads the session's anchor directory, which a tool cannot see: it is `--anchor`,
 
 ```bash
 python3 tools/ship.py --root /path/to/project --title "feat: ..." --body-file pr.md
+```
+
+Read the code rules a task touches before writing it, or validate the catalogue
+(`rules/README.md` explains the format). A catalogue that does not validate prints nothing but
+its errors:
+
+```bash
+python3 tools/rules_catalog.py --category SEC REL
+python3 tools/rules_catalog.py --check
 ```
 
 Test the plugin itself:
@@ -143,7 +154,7 @@ install runs straight from this repository, and nothing refreshes the cached cop
 silently disagree. This happened: a reviewer cited an encoding bug in the cached
 `review_gate.py` that the source had already fixed.
 
-So: **any change under `hooks/`, `tools/`, `skills/`, `agents/` or `commands/` bumps the version in
+So: **any change under `hooks/`, `tools/`, `skills/`, `agents/`, `commands/` or `rules/` bumps the version in
 `.claude-plugin/plugin.json`** — that is what makes the cache refresh on reinstall. The
 `cache_parity.py` SessionStart hook is the tripwire for the sessions in between: it compares
 the running plugin root with the cache entry of the same version and names every file that

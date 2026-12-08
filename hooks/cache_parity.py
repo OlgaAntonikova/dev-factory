@@ -23,8 +23,8 @@ import os
 import sys
 
 #: What readers actually consult: the law, the tools, the knowledge, the
-#: roles, the contract. Tests and the roadmap can lag without misleading.
-COMPARED_DIRS = ("hooks", "tools", "skills", "agents", "commands")
+#: roles, the code rules, the contract. Tests and the roadmap can lag without misleading.
+COMPARED_DIRS = ("hooks", "tools", "skills", "agents", "commands", "rules")
 COMPARED_FILES = ("CONTRACT.md", "STACK.md", os.path.join(".claude-plugin", "plugin.json"))
 IGNORED_DIRS = {"__pycache__"}
 MAX_LISTED = 10

@@ -111,8 +111,10 @@ concretely:
   container platform, a rotating file, a hosted collector), structured (JSON) or plain, and the
   retention.
 - **Levels** — what is `INFO` (startup, each request or job with its outcome and duration),
-  `WARNING` (rejected input, retries) and `ERROR` (every caught failure, with operation, context
-  and stack).
+  `WARNING` (rejected input, retries, and a caught failure the code recovered from - a fallback
+  that served the request) and `ERROR` (every caught failure the code could not recover from,
+  with operation, context and stack). `OPS-LOG-2` is the rule; the spec says which of its
+  conditions are expected and recovered.
 - **Correlation** — a request or job id carried through every line, so one failure can be
   followed end to end.
 - **Redaction list** — the named secret fields and patterns (tokens, keys, passwords, signed
@@ -121,6 +123,36 @@ concretely:
   answer; a chat message, an e-mail or a monitored dashboard is.
 
 Phase 0 delivers this, with its tests: the logger exists before any feature that could fail.
+
+These are the project's decisions. What every line of logging code must do is in the plugin's
+`OPS-LOG-*` rules (3d), which the spec cites rather than restates.
+
+### 3d. Threat model and the code rules that apply
+
+The plugin's catalogue of code rules (`${CLAUDE_PLUGIN_ROOT}/rules/`, read with
+`python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --list`) holds the code to the same
+standard in every project. Which of its rules bite depends on the project, and only the spec
+knows that. The spec answers, concretely:
+
+- **Entry points** — every way in: HTTP routes, bot commands, webhooks, message consumers,
+  scheduled jobs, files the program reads, command-line arguments.
+- **Trust boundaries** — where data stops being the project's own: the client, a third-party
+  API, an uploaded file, a webhook payload. Data crossing one is validated there (`SEC-INPUT-1`).
+- **Data classes** — what personal data, secrets and payment data the project holds, where each
+  is stored, and who may read it. This list feeds the logger's redaction list (3c).
+- **Who may do what** — the authentication mechanism, the roles, and for each kind of resource,
+  who owns it and who may read or change it (`SEC-AUTHZ-1`).
+- **Applicable categories and rules** — for each category in the catalogue, whether it applies
+  and, where a rule's `Applies` line could hold but does not, why: "no database and one file
+  write per run, so `REL-TXN-1` does not apply"; "no database, so `SEC-INJ-1` applies only to
+  the shell command the importer runs". A rule ruled out here is not reported later as
+  unchecked.
+- **The worst security failure** — the one thing an attacker must never achieve (read another
+  user's records, move money, post as the bot). It is often the worst failure mode of section 1;
+  if it is not, it becomes a project-declared rule of its own.
+
+Cite the catalogue's rules by identifier; never copy their text into the spec. A spec that
+restates a rule keeps the old wording when the rule changes.
 
 ### 4. Machine-checkable invariants
 
