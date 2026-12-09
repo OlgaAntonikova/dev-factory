@@ -124,10 +124,25 @@ class TheValidatorAcceptsAWellFormedRule(CatalogueTestCase):
         self.assertEqual(rules[0].severity, "Critical")
         self.assertEqual(rules[0].title, "Untrusted data never becomes a command")
 
+    def test_a_topic_with_digits(self):
+        # rules/README.md allows digits after the first letter of a topic (X509).
+        citing = GOOD_RULE.replace("Use parameters.", "Use parameters; see SEC-X509-1.")
+        x509 = GOOD_RULE.replace("SEC-INJ-1", "SEC-X509-1")
+        rules, errors = self.catalogue({"SEC.md": citing + "\n" + x509}).load()
+        self.assertEqual(errors, [])
+        self.assertEqual([r.id for r in rules], ["SEC-INJ-1", "SEC-X509-1"])
+
 
 class TheValidatorRejects(CatalogueTestCase):
     def test_an_empty_catalogue(self):
         self.assertRejects({}, "no rule files")
+
+    def test_a_missing_rules_directory(self):
+        root = tempfile.mkdtemp(prefix="rules-catalog-")
+        self.addCleanup(shutil.rmtree, root, True)
+        rules, errors = rc.load(root)
+        self.assertEqual(rules, [])
+        self.assertTrue(any("no rule files" in e for e in errors), errors)
 
     def test_a_file_that_is_not_a_category(self):
         self.assertRejects({"SECURITY.md": GOOD_RULE}, "not a category file")
@@ -206,7 +221,9 @@ class TheValidatorRejects(CatalogueTestCase):
     def test_a_malformed_citation(self):
         # The citation pattern is looser than an identifier on purpose: a malformed citation
         # must be reported, not invisible.
-        for bad in ("SEC-INJ-01", "SEC-I-1"):     # a malformed number, a one-letter topic
+        # A malformed number, a one-letter topic, and a well-formed id with a digit in its topic
+        # that is simply not defined - the last one is seen only if the pattern allows digits.
+        for bad in ("SEC-INJ-01", "SEC-I-1", "SEC-X509-2"):
             with self.subTest(bad=bad):
                 broken = GOOD_RULE.replace("Use parameters.", f"Use parameters; see {bad}.")
                 self.assertRejects({"SEC.md": broken}, f"cites {bad}, which is not defined")
@@ -276,9 +293,14 @@ class RetiredRules(CatalogueTestCase):
                            "cites SEC-OLD-1, which is retired")
 
     def test_retired_without_a_struck_title(self):
-        broken = RETIRED_RULE.replace("~~Something no longer required~~",
-                                      "Something no longer required")
-        self.assertRejects({"SEC.md": GOOD_RULE + "\n" + broken}, "title is struck through")
+        for title in ("Something no longer required",      # not struck at all
+                      "~~Something no longer required",    # opened, never closed
+                      "Something no longer required~~",    # closed, never opened
+                      "~~Something~~ no longer required"):  # only part of it struck
+            with self.subTest(title=title):
+                broken = RETIRED_RULE.replace("~~Something no longer required~~", title)
+                self.assertRejects({"SEC.md": GOOD_RULE + "\n" + broken},
+                                   "title is struck through")
 
     def test_a_struck_title_without_retired(self):
         broken = GOOD_RULE.replace("Untrusted data never becomes a command",

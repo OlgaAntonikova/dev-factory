@@ -26,7 +26,8 @@ One file per category. A category file exists once it has rules.
 `<CATEGORY>-<TOPIC>-<n>`: `SEC-INJ-1`, `REL-TIMEOUT-1`, `OPS-LOG-3`.
 
 - The category is the file the rule lives in.
-- The topic is one upper-case ASCII word of at least two characters.
+- The topic is one word of at least two characters: upper-case ASCII letters and digits,
+  starting with a letter (`AUTHZ`, `X509`).
 - The topic is never `RULE`, `INV`, `PHASE` or `NR`: inside an identifier they would read as a
   citation of the spec's own families.
 - The number counts up within the topic and is **never reused**. A rule that stops applying is
@@ -78,10 +79,10 @@ Good:
 ## Reading the catalogue
 
 ```bash
-python3 tools/rules_catalog.py --category SEC REL     # the full text of two categories
-python3 tools/rules_catalog.py --id SEC-INJ-1         # one rule
-python3 tools/rules_catalog.py --list                 # one line per rule
-python3 tools/rules_catalog.py --check                # validate the catalogue
+python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --category SEC REL  # two categories
+python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --id SEC-INJ-1      # one rule
+python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --list              # one line per rule
+python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --check             # validate
 ```
 
 The tool refuses to print anything from a catalogue that does not validate, so a broken rule

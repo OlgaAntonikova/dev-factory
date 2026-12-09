@@ -15,7 +15,7 @@ A new application is then: a new repository, this plugin installed, and a spec.
 
 ## Status
 
-**0.5.0.** Extracted from a real project that ran nine phases under this process, and used on
+**0.5.1.** Extracted from a real project that ran nine phases under this process, and used on
 the projects since. What exists:
 
 | Piece | State |
@@ -34,7 +34,7 @@ the projects since. What exists:
 | `commands/` | **written** — `init`, `spec`, `phase`, `review`, `ship`, `gate`, `doctor` |
 | Migration of the first project onto the contract | **done** — `spec-doctor` green, reviewed to APPROVE |
 
-262 tests. The guards of the hooks have each been mutated and watched to fail, and so have those of `mutate.py`, `ship.py` and `rules_catalog.py`, using `tools/mutate.py` on itself. See `ROADMAP.md`.
+285 tests. The guards of the hooks have each been mutated and watched to fail, and so have those of `mutate.py`, `ship.py` and `rules_catalog.py`, using `tools/mutate.py` on itself. See `ROADMAP.md`.
 
 ## Installing
 

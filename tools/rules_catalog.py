@@ -202,8 +202,11 @@ def check_rule(rule, errors):
                       f"example, each a fenced block (found: {labels or 'none'})")
 
 
-def check_citations(text, where, defined, errors, own_id=None):
-    for cited in sorted(set(CITED_ID.findall(text)) - {own_id}):
+def check_citations(text, where, defined, errors):
+    # An id resolves to the first rule defined under it, which for a rule citing its own id is
+    # the rule itself. When a second rule reuses an id, the duplicate is reported by load() and
+    # its citations are checked against the first rule.
+    for cited in sorted(set(CITED_ID.findall(text))):
         rule = defined.get(cited)
         if rule is None:
             errors.append(f"{where} cites {cited}, which is not defined")
@@ -235,8 +238,7 @@ def load(root):
 
     for rule in rules:
         if not rule.retired:
-            check_citations(rule.text, f"{rule.path}:{rule.line}: {rule.id}", defined, errors,
-                            own_id=rule.id)
+            check_citations(rule.text, f"{rule.path}:{rule.line}: {rule.id}", defined, errors)
     for name, preamble in preambles:
         check_citations(preamble, f"{name} (before the first rule)", defined, errors)
     return rules, errors

@@ -153,9 +153,10 @@ class CommandFiles(unittest.TestCase):
 
 
 def instruction_files():
-    """Skills and agents: instruction files that, like commands, send the agent to run plugin
-    scripts - from inside the project's repository, where only a full plugin path resolves."""
-    found = []
+    """Skills, agents and the rule catalogue's README: instruction files that, like commands,
+    send the agent to run plugin scripts - from inside the project's repository, where only a
+    full plugin path resolves."""
+    found = [os.path.join(REPO, "rules", "README.md")]
     for base, _, names in os.walk(os.path.join(REPO, "skills")):
         found.extend(os.path.join(base, n) for n in names if n == "SKILL.md")
     agents = os.path.join(REPO, "agents")
@@ -163,11 +164,134 @@ def instruction_files():
     return sorted(found)
 
 
+def markdown_files():
+    """Every markdown file an agent reads as instructions: the instruction files, the commands,
+    the rule categories rules_catalog.py prints, and the contract."""
+    rules = os.path.join(REPO, "rules")
+    return sorted(set(
+        instruction_files()
+        + [os.path.join(COMMANDS, n) for n in os.listdir(COMMANDS) if n.endswith(".md")]
+        + [os.path.join(rules, n) for n in os.listdir(rules) if n.endswith(".md")]
+        + [os.path.join(REPO, "CONTRACT.md")]))
+
+
+ORDERED_ITEM = re.compile(r"^\d+\. ")
+LETTERED_ITEM = re.compile(r"^\s*\d+[a-z]\. ")
+LIST_MARKER = re.compile(r"^(?:\d+\. |[-*+] )")
+BLOCK_END = re.compile(r"^(?:#{1,6} |```|~~~|(?:-{3,}|\*{3,}|_{3,})\s*$)")
+FENCE = re.compile(r"^\s*(?:```|~~~)")
+
+
+def numbered_item_problems(lines):
+    """Top-level `N.` items that CommonMark would not render as list items, and lettered `7a.`
+    items anywhere.
+
+    "7a." is no list marker at all, and an item numbered other than 1 cannot interrupt a
+    paragraph: either way the text folds into the paragraph above and the item disappears. It
+    happened in review-checklist, twice. Fenced code is skipped.
+
+    Deliberately not covered, none of it used in this repository: `N)` markers, numbered items
+    nested inside another item, and the lazy-continuation and indented-paragraph corner cases of
+    CommonMark. A new form of list in these files needs a case here first."""
+    problems, fenced = [], False
+    for number, line in enumerate(lines):
+        if FENCE.match(line):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if LETTERED_ITEM.match(line):
+            problems.append(f"{number + 1}: '{line.split()[0]}' is not a list marker; "
+                            f"make it a nested item that names it")
+        elif ORDERED_ITEM.match(line) and not line.startswith("1. ") and number:
+            above = number - 1
+            while above > 0 and lines[above][:1].isspace() and lines[above].strip():
+                above -= 1  # the indented lines continue an item; find the item's first line
+            previous = lines[above]
+            if previous.strip() and not (LIST_MARKER.match(previous) or BLOCK_END.match(previous)):
+                problems.append(f"{number + 1}: a numbered item directly under a paragraph "
+                                f"line; add a blank line")
+    return problems
+
+
 def plugin_scripts():
     return sorted(
         name for folder in ("tools", "hooks")
         for name in os.listdir(os.path.join(REPO, folder)) if name.endswith(".py")
     )
+
+
+class NumberedItemProblems(unittest.TestCase):
+
+    def test_an_item_after_a_blank_line_or_another_item_is_fine(self):
+        self.assertEqual(numbered_item_problems(
+            ["Intro.", "", "1. one", "2. two", "   more of two", "   - nested", "3. three"]), [])
+
+    def test_an_item_after_a_heading_or_a_fence_is_fine(self):
+        self.assertEqual(numbered_item_problems(["## Level 2", "8. eight"]), [])
+        self.assertEqual(numbered_item_problems(["```", "code", "```", "8. eight"]), [])
+
+    def test_an_item_after_a_bullet_is_fine(self):
+        self.assertEqual(numbered_item_problems(["- a bullet", "8. eight"]), [])
+
+    def test_an_item_under_a_paragraph_line_is_found(self):
+        self.assertEqual(len(numbered_item_problems(["A sentence.", "15. fifteen"])), 1)
+
+    def test_an_item_under_bold_or_a_quote_is_found(self):
+        self.assertEqual(len(numbered_item_problems(["**Bold** text.", "8. eight"])), 1)
+        self.assertEqual(len(numbered_item_problems(["> quoted", "8. eight"])), 1)
+
+    def test_an_item_under_an_indented_paragraph_line_is_found(self):
+        self.assertEqual(len(numbered_item_problems(["A sentence", "  wrapped.", "8. eight"])), 1)
+
+    def test_one_may_interrupt_a_paragraph(self):
+        self.assertEqual(numbered_item_problems(["A sentence.", "1. one"]), [])
+
+    def test_the_first_line_is_not_compared_with_anything(self):
+        # Compared with lines[-1], the first line would meet the trailing sentence.
+        self.assertEqual(numbered_item_problems(["8. eight", "A trailing line."]), [])
+
+    def test_an_item_under_a_paragraph_under_a_heading_is_found(self):
+        self.assertEqual(len(numbered_item_problems(["## Heading", "Para.", "8. eight"])), 1)
+
+    def test_the_walk_up_stops_at_the_first_line(self):
+        self.assertEqual(len(numbered_item_problems(["   indented para", "8. eight"])), 1)
+
+    def test_a_whitespace_only_line_is_blank(self):
+        self.assertEqual(numbered_item_problems(["Para.", "   ", "8. eight"]), [])
+
+    def test_an_item_after_a_tilde_fence_or_a_thematic_break_is_fine(self):
+        self.assertEqual(numbered_item_problems(["~~~", "code", "~~~", "8. eight"]), [])
+        self.assertEqual(numbered_item_problems(["---", "8. eight"]), [])
+
+    def test_a_hash_without_a_space_is_no_heading(self):
+        self.assertEqual(len(numbered_item_problems(["#hashtag text", "8. eight"])), 1)
+
+    def test_a_lettered_item_is_found(self):
+        self.assertEqual(len(numbered_item_problems(["7. seven", "7a. seven a"])), 1)
+        self.assertEqual(len(numbered_item_problems(["7. seven", "", "7b. seven b"])), 1)
+
+    def test_an_indented_lettered_item_is_found(self):
+        self.assertEqual(len(numbered_item_problems(["7. seven", "   7a. seven a"])), 1)
+
+    def test_a_line_opening_with_a_lettered_file_name_is_fine(self):
+        self.assertEqual(numbered_item_problems(["Intro.", "", "3a.json is the fixture."]), [])
+
+    def test_an_item_continued_from_the_first_line_is_fine(self):
+        self.assertEqual(numbered_item_problems(["1. one", "   more of one", "2. two"]), [])
+
+    def test_the_commands_rules_and_contract_are_scanned(self):
+        scanned = markdown_files()
+        self.assertIn(os.path.join(COMMANDS, "review.md"), scanned)
+        self.assertIn(os.path.join(REPO, "rules", "SEC.md"), scanned)
+        self.assertIn(os.path.join(REPO, "CONTRACT.md"), scanned)
+
+    def test_a_lettered_name_inside_a_nested_item_is_fine(self):
+        self.assertEqual(numbered_item_problems(["7. seven", "   - **7a. Seven a**"]), [])
+
+    def test_fenced_code_is_skipped(self):
+        self.assertEqual(numbered_item_problems(["```", "A sentence.", "8. eight", "```"]), [])
+        self.assertEqual(numbered_item_problems(["~~~", "7a. x", "~~~"]), [])
 
 
 class SkillAndAgentFiles(unittest.TestCase):
@@ -193,6 +317,16 @@ class SkillAndAgentFiles(unittest.TestCase):
                                                 f"{rel_name} passes {flag} to {rel}, "
                                                 f"which does not accept it")
         self.assertTrue(seen, "the pattern matched no plugin path in any skill or agent")
+
+    def test_numbered_items_render_as_list_items(self):
+        judged = 0
+        for path in markdown_files():
+            with open(path, encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+            judged += sum(1 for line in lines
+                          if ORDERED_ITEM.match(line) and not line.startswith("1. "))
+            self.assertEqual(numbered_item_problems(lines), [], os.path.relpath(path, REPO))
+        self.assertTrue(judged, "no numbered item past the first was found in any file")
 
     def test_a_plugin_script_is_never_named_without_its_plugin_path(self):
         # A bare `rules_catalog.py --category ...` resolves to nothing in a project's
