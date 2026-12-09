@@ -5,7 +5,7 @@ description: Adversarial code-review procedure for changes produced against a wr
 
 # Review Checklist
 
-Stance: **do not trust the author's summary.** Review the diff against the spec, not against the author's description of the diff. Work top-down; stop early and BLOCK if a level-1 item fails.
+Stance: **do not trust the author's summary.** Review the diff against the spec, not against the author's description of the diff. Work top-down; stop early and BLOCK if a level-1 item fails (in item 7b, a `Medium` or `Low` rule is a `nit:`, not a failure).
 
 Applicability rule: skip items whose subject does not exist in the project (no database → skip the query-plan item). Never invent findings to satisfy a checklist row — an inapplicable item is silently skipped, not reported.
 
@@ -18,8 +18,8 @@ Applicability rule: skip items whose subject does not exist in the project (no d
 5. **Reserved actions untouched** — nothing in the change touches `main`/`master` or lands on `dev` other than through this pull request; no machine-level install (system program, SDK, global tool) was performed instead of being put on the owner's checklist; any added dependency is pinned exactly in the declared file and named in the pull request body. Anything else the project protocol reserves to the owner (deploys, releases, settings) was handed over as ready-to-run commands.
 6. **Build hygiene intact** — warnings-as-errors and nullable settings untouched; no suppressions added without an ADR-grade justification in the diff.
 7. **English only (`RULE-ENGLISH-ONLY`)** — no non-English text introduced anywhere in the diff: docs, code comments, docstrings, commit messages, config comments, test names. The sole exception is user-facing localized content shipped as data (l10n resource files, seeded content). `spec-doctor` scans only the required documents, so the reviewer is the enforcement for everything else.
-7a. **Logging (`RULE-LOGGING`)** — `spec-doctor` only checks that the rule is declared. The code is checked in 7b against the `OPS-LOG-*` rules like any other category, with their own severities; almost every diff touches `OPS`. What 7b cannot see without the spec is checked here: the spec's redaction list against what the diff logs (a secret it does not list is a violation of `OPS-LOG-3`), and a top-level handler or redaction test weakened or removed anywhere in the repository (`OPS-LOG-4`, `OPS-LOG-3`), whether or not the diff's own code logs.
-7b. **Code rules** — name the categories the diff touches, by the same test as step 0 of the `build-loop` skill, print their rules (`python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --category SEC REL OPS`, naming the categories the diff touches), and check the diff against every rule whose `Applies` line holds. Severity is the rule's, not yours: a violation of a `Critical` or `High` rule is a BLOCK, one of a `Medium` or `Low` rule a `nit:`, each citing the rule's id. Downgrade only with a stated reason (the path is unreachable, the data is not sensitive here); never upgrade. A rule the writer recorded in `DECISIONS.md` as not applying is checked against the recorded reason, not skipped. Never restate a rule in a finding - cite it.
+   - **7a. Logging (`RULE-LOGGING`)** — `spec-doctor` only checks that the rule is declared. The code is checked in 7b against the `OPS-LOG-*` rules like any other category, with their own severities; almost every diff touches `OPS`. What 7b cannot see without the spec is checked here: the spec's redaction list against what the diff logs (a secret it does not list is a violation of `OPS-LOG-3`), and a top-level handler or redaction test weakened or removed anywhere in the repository (`OPS-LOG-4`, `OPS-LOG-3`), whether or not the diff's own code logs.
+   - **7b. Code rules** — name the categories the diff touches, by the same test as step 0 of the `build-loop` skill, print their rules (`python3 ${CLAUDE_PLUGIN_ROOT}/tools/rules_catalog.py --category SEC REL OPS`, naming the categories the diff touches), and check the diff against every rule whose `Applies` line holds. Severity is the rule's, not yours: a violation of a `Critical` or `High` rule is a BLOCK, one of a `Medium` or `Low` rule a `nit:`, each citing the rule's id. Downgrade only with a stated reason (the path is unreachable, the data is not sensitive here); never upgrade. A rule the writer recorded in `DECISIONS.md` as not applying is checked against the recorded reason, not skipped. Never restate a rule in a finding - cite it.
 
 ## Level 2 — Spec conformance
 
@@ -35,6 +35,7 @@ Applicability rule: skip items whose subject does not exist in the project (no d
 14. **Transactionality** (`REL-TXN-1`), with a test that fails midway and finds no partial state.
 
 Items 13 and 14 apply where the spec requires the property; a miss there is a deviation from the spec and a BLOCK under item 8, whatever the rule's own severity. Elsewhere 7b decides.
+
 15. **Determinism of tooling** — pinned versions, sorted output; re-running produces identical bytes.
 16. **Unit and coordinate discipline** — the internal model uses the spec's canonical units (mm, cents, seconds); conversion to display/output units happens in exactly one designated place; no magic constants scattered through the code.
 

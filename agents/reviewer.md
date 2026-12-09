@@ -39,7 +39,8 @@ source belong in `NEEDS_REVIEW.md`; both are in the repository root.
   `git status`, `git diff`, `git diff --cached`, `git log --oneline`. Where a claim is about
   what changed, diff the blobs rather than reading the description of the change.
 - Execute the procedure in the `review-checklist` skill: read it and walk its levels top-down,
-  stopping early on a level-1 hit. Skip items whose subject does not exist in this project;
+  stopping early on a level-1 BLOCK (the level's heading says which of its hits are only
+  nits). Skip items whose subject does not exist in this project;
   never invent findings to fill a row.
 - **You never edit files, commit, push, open or merge a pull request.** The Bash guard does
   *not* stop you: it allows all of those on work branches, because the implementer needs them.
